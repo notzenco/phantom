@@ -3,7 +3,19 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand};
 
 #[derive(Debug, Parser)]
-#[command(name = "phantom-cli", version, about = "Open-source code protector")]
+#[command(
+    name = "phantom-cli",
+    version,
+    about = "Open-source code protector for security research and education",
+    long_about = "Open-source code protector for security research and education.\n\n\
+        Lifts x86-64 Linux ELF and Windows PE executables to an IR, applies protection \
+        passes, and writes a new executable. Only protect software you own or are \
+        authorized to modify.",
+    after_help = "Examples:\n  \
+        phantom-cli protect -i ./app -o ./app_protected --profile strings\n  \
+        phantom-cli info ./app\n  \
+        phantom-cli inspect ./app --function main"
+)]
 pub struct Cli {
     /// Show more log output (-v info, -vv debug, -vvv trace); RUST_LOG overrides
     #[arg(short, long, global = true, action = clap::ArgAction::Count)]
@@ -35,11 +47,11 @@ pub struct ProtectArgs {
     #[arg(short, long)]
     pub output: PathBuf,
 
-    /// Comma-separated list of passes to apply
+    /// Comma-separated passes to apply, e.g. string_encryption; none gives an unmodified roundtrip
     #[arg(short, long, value_delimiter = ',')]
     pub passes: Vec<String>,
 
-    /// Named protection profile to apply
+    /// Named protection profile to apply (`phantom-cli profiles` lists them)
     #[arg(long)]
     pub profile: Option<String>,
 

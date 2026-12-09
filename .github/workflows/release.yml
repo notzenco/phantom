@@ -1,0 +1,148 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # musl builds are fully static, so they run on any Linux distribution.
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            archive: tar.gz
+            native: true
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            archive: tar.gz
+            native: true
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+            native: true
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            archive: tar.gz
+            native: false
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+            native: true
+    env:
+      # Link the C runtime statically so Windows hosts need no VC++ redistributable.
+      RUSTFLAGS: ${{ contains(matrix.target, 'windows') && '-C target-feature=+crt-static' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+      - name: Check the tag matches the crate version
+        shell: bash
+        run: |
+          version="$(cargo pkgid -p phantom-protect | sed 's/.*[@#]//')"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match phantom-protect version $version" >&2
+            exit 1
+          fi
+      - run: cargo build --release --locked -p phantom-protect --target ${{ matrix.target }}
+      - name: Package binary
+        shell: pwsh
+        run: |
+          $target = "${{ matrix.target }}"
+          $version = "${{ github.ref_name }}"
+          $package = "phantom-$version-$target"
+          $root = "dist/$package"
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+
+          $binary = if ($IsWindows) { "phantom-cli.exe" } else { "phantom-cli" }
+          Copy-Item "target/$target/release/$binary" "$root/$binary"
+          Copy-Item "README.md", "LICENSE", "CHANGELOG.md" $root
+
+          if ("${{ matrix.archive }}" -eq "zip") {
+            $asset = "dist/$package.zip"
+            Compress-Archive -Path $root -DestinationPath $asset -Force
+          } else {
+            $asset = "dist/$package.tar.gz"
+            tar -C dist -czf $asset $package
+          }
+
+          $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+          $assetName = Split-Path $asset -Leaf
+          "$hash  $assetName" | Out-File "$asset.sha256" -Encoding ascii -NoNewline
+          "PACKAGE_DIR=$root" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Smoke test the packaged binary
+        if: matrix.native
+        shell: bash
+        run: |
+          "$PACKAGE_DIR/phantom-cli" --version
+          "$PACKAGE_DIR/phantom-cli" profiles
+      - name: Protect a program with the packaged binary
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          printf '#include <stdio.h>\nint main(void) { puts("release smoke probe"); return 0; }\n' > hello.c
+          gcc -O2 -o hello hello.c
+          "$GITHUB_WORKSPACE/$PACKAGE_DIR/phantom-cli" protect -i hello -o hello_protected --profile strings
+          if grep -aq "release smoke probe" hello_protected; then
+            echo "string still in plaintext" >&2
+            exit 1
+          fi
+          test "$(./hello_protected)" = "release smoke probe"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: phantom-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Collect checksums and release notes
+        run: |
+          # Each .sha256 file holds one line without a trailing newline.
+          (cd dist && for f in *.sha256; do cat "$f"; echo; done > SHA256SUMS && sha256sum -c SHA256SUMS)
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "CHANGELOG.md has no section for $version" >&2
+            exit 1
+          fi
+      - uses: softprops/action-gh-release@v3
+        with:
+          body_path: release-notes.md
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.sha256
+            dist/SHA256SUMS

@@ -1,9 +1,11 @@
+use std::io::Write;
 use std::path::Path;
 
 use anyhow::Result;
 
 /// Dump PhIR for a binary.
 pub fn run(input: &Path, function: Option<&str>, json: bool) -> Result<()> {
+    let mut out = std::io::stdout().lock();
     let (_, module) = super::load(input)?;
 
     let functions: Vec<_> = if let Some(name) = function {
@@ -16,17 +18,17 @@ pub fn run(input: &Path, function: Option<&str>, json: bool) -> Result<()> {
         if let Some(name) = function {
             anyhow::bail!("Function '{}' not found", name);
         } else {
-            println!("No functions found.");
+            writeln!(out, "No functions found.")?;
             return Ok(());
         }
     }
 
     if json {
         let output = serde_json::to_string_pretty(&functions)?;
-        println!("{}", output);
+        writeln!(out, "{}", output)?;
     } else {
         for func in &functions {
-            println!("{}", func);
+            writeln!(out, "{}", func)?;
         }
     }
 

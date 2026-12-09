@@ -1,8 +1,9 @@
 [package]
-name = "phantom-passes"
+name = "phantom-protect-passes"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Transform passes (obfuscation, encryption, etc.) for Phantom"
 
 [dependencies]

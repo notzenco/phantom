@@ -18,6 +18,15 @@ use phantom_disasm::IcedDisassembler;
 
 use crate::FrontendError;
 
+/// Where lifted code may reference data.
+#[derive(Clone, Copy)]
+pub(crate) struct DataScan<'a> {
+    pub sections: &'a [DataSection],
+    /// Position-dependent code also loads data addresses as immediates
+    /// (`mov edi, 0x402008`). In relocatable code such a value is just a number.
+    pub absolute_immediates: bool,
+}
+
 /// Lift a single function from decoded bytes.
 pub(crate) fn lift_function(
     name: &str,
@@ -25,7 +34,7 @@ pub(crate) fn lift_function(
     func_size: u64,
     code_bytes: &[u8],
     disasm: &IcedDisassembler,
-    data_sections: &[DataSection],
+    scan: DataScan,
 ) -> Result<Function, FrontendError> {
     let decoded = disasm.decode_all(code_bytes, func_addr)?;
 
@@ -48,7 +57,7 @@ pub(crate) fn lift_function(
     let leaders = find_leaders(&decoded, func_addr, func_end);
 
     // Second pass: build basic blocks.
-    let (blocks, addr_to_block) = build_blocks(&decoded, &leaders, &mut func, data_sections)?;
+    let (blocks, addr_to_block) = build_blocks(&decoded, &leaders, &mut func, scan)?;
 
     func.blocks = blocks;
 
@@ -98,7 +107,7 @@ fn build_blocks(
     decoded: &[DecodedInsn],
     leaders: &[u64],
     func: &mut Function,
-    data_sections: &[DataSection],
+    scan: DataScan,
 ) -> Result<(Vec<BasicBlock>, HashMap<u64, BlockId>), FrontendError> {
     let mut blocks = Vec::new();
     let mut addr_to_block: HashMap<u64, BlockId> = HashMap::new();
@@ -127,7 +136,7 @@ fn build_blocks(
                 }
             }
 
-            let phir_insn = translate_instruction(di, func, &mut reg_cache, data_sections);
+            let phir_insn = translate_instruction(di, func, &mut reg_cache, scan);
             block_end_addr = di.address.wrapping_add(di.bytes.len() as u64);
             instructions.push(phir_insn);
             insn_idx += 1;
@@ -238,15 +247,12 @@ fn translate_instruction(
     di: &DecodedInsn,
     func: &mut Function,
     reg_cache: &mut HashMap<u32, VReg>,
-    data_sections: &[DataSection],
+    scan: DataScan,
 ) -> Instruction {
     let opcode = mnemonic_to_opcode(di.mnemonic);
     let operand_size = determine_operand_size(&di.instruction);
     let operands = translate_operands(di, func, reg_cache);
-    let mut data_refs = Vec::new();
-
-    // Detect data references from RIP-relative operands.
-    detect_data_refs(&di.instruction, data_sections, &mut data_refs);
+    let data_refs = detect_data_refs(&di.instruction, scan);
 
     Instruction {
         address: di.address,
@@ -342,19 +348,27 @@ fn translate_operands(
     operands
 }
 
-/// Detect data references from RIP-relative memory operands.
-fn detect_data_refs(
-    insn: &iced_x86::Instruction,
-    data_sections: &[DataSection],
-    data_refs: &mut Vec<DataRef>,
-) {
-    if !insn.is_ip_rel_memory_operand() {
-        return;
+/// Detect data references from RIP-relative memory operands and, when `scan`
+/// allows it, string addresses loaded as immediates.
+fn detect_data_refs(insn: &iced_x86::Instruction, scan: DataScan) -> Vec<DataRef> {
+    let mut data_refs = Vec::new();
+    if insn.is_ip_rel_memory_operand() {
+        data_refs.extend(data_ref_at(insn.ip_rel_memory_address(), scan.sections));
     }
-
-    if let Some(dref) = data_ref_at(insn.ip_rel_memory_address(), data_sections) {
-        data_refs.push(dref);
+    if scan.absolute_immediates {
+        for i in 0..insn.op_count() {
+            let value = match insn.op_kind(i) {
+                OpKind::Immediate32 => u64::from(insn.immediate32()),
+                OpKind::Immediate32to64 => insn.immediate32to64() as u64,
+                OpKind::Immediate64 => insn.immediate64(),
+                _ => continue,
+            };
+            // Unlike a RIP-relative operand, an immediate is only a guess at an
+            // address, so keep it only when it lands on printable text.
+            data_refs.extend(data_ref_at(value, scan.sections).filter(|d| d.is_string));
+        }
     }
+    data_refs
 }
 
 /// Describe the data at `target`: up to and including the next NUL (at most 256
@@ -663,6 +677,67 @@ mod tests {
     }
 
     use super::*;
+    use phantom_core::ir::module::SectionPermissions;
+
+    fn rodata(vaddr: u64, data: &[u8]) -> DataSection {
+        DataSection {
+            name: ".rodata".into(),
+            vaddr,
+            file_offset: 0,
+            data: data.to_vec(),
+            permissions: SectionPermissions {
+                read: true,
+                write: false,
+                execute: false,
+            },
+            relocations: vec![],
+        }
+    }
+
+    fn lift_refs(code: &[u8], scan: DataScan) -> Vec<DataRef> {
+        let disasm = IcedDisassembler::new(64);
+        let func =
+            lift_function("f", 0x401000, code.len() as u64, code, &disasm, scan).expect("lift");
+        func.instructions()
+            .flat_map(|insn| insn.data_refs.clone())
+            .collect()
+    }
+
+    #[test]
+    fn absolute_immediates_reference_strings_in_position_dependent_code() {
+        let sections = [rodata(0x402000, b"\x01\x02\x03\x04\x05\x06\x07\x08hello\0")];
+        // mov edi, 0x402008 ; mov rsi, 0x402008 ; mov eax, 0x402001 ; ret
+        let code = [
+            0xbf, 0x08, 0x20, 0x40, 0x00, //
+            0x48, 0xc7, 0xc6, 0x08, 0x20, 0x40, 0x00, //
+            0xb8, 0x01, 0x20, 0x40, 0x00, //
+            0xc3,
+        ];
+
+        let refs = lift_refs(
+            &code,
+            DataScan {
+                sections: &sections,
+                absolute_immediates: true,
+            },
+        );
+        let strings: Vec<_> = refs
+            .iter()
+            .filter(|d| d.is_string)
+            .map(|d| d.vaddr)
+            .collect();
+        assert_eq!(strings, vec![0x402008, 0x402008]);
+        assert_eq!(refs.len(), 2, "non-string immediates are not data refs");
+
+        let relocatable = lift_refs(
+            &code,
+            DataScan {
+                sections: &sections,
+                absolute_immediates: false,
+            },
+        );
+        assert!(relocatable.is_empty(), "immediates are numbers in PIE code");
+    }
 
     #[test]
     fn test_is_printable_string() {

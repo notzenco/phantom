@@ -114,3 +114,29 @@ fn unknown_pass_lists_available_passes() {
     assert!(message.contains("string_encryption"), "{message}");
     let _ = std::fs::remove_file(input);
 }
+
+#[test]
+fn closed_stdout_is_not_a_panic() {
+    // `phantom-cli inspect bin | head` closes the pipe early. Output larger than
+    // any pipe buffer makes the write fail however the reader is scheduled.
+    let profiles: String = (0..20_000)
+        .map(|i| format!("profile_{i} = [\"string_encryption\"]\n"))
+        .collect();
+    let profile_file = input_file(
+        "many-profiles",
+        format!("[profiles]\n{profiles}").as_bytes(),
+    );
+
+    let mut child = Command::new(BIN)
+        .args(["profiles", "--profile-file", profile_file.to_str().unwrap()])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("run phantom-cli");
+    drop(child.stdout.take());
+    let output = child.wait_with_output().expect("wait for phantom-cli");
+    let _ = std::fs::remove_file(profile_file);
+
+    assert!(!stderr(&output).contains("panicked"), "{}", stderr(&output));
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+}

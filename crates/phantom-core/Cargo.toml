@@ -1,8 +1,9 @@
 [package]
-name = "phantom-core"
+name = "phantom-protect-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Core IR definitions, pass trait, and pipeline for Phantom code protector"
 
 [dependencies]

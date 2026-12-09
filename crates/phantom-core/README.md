@@ -1,5 +1,7 @@
 # phantom-core
 
+Published on crates.io as `phantom-protect-core`. Part of [Phantom](https://github.com/notzenco/phantom), a code protector for security research and education.
+
 Core IR definitions, pass trait, and pipeline for the Phantom code protector.
 
 ## Overview

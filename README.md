@@ -42,6 +42,7 @@ End-to-end pipeline for x86-64 binaries with string encryption:
 | Target | Lift | Protect | Verified by |
 |--------|------|---------|-------------|
 | Linux ELF, static (ET_EXEC) | Yes | Yes | Fixture matrix on Linux |
+| Linux ELF, dynamic non-PIE (ET_EXEC) | Yes | Yes | CLI tests on Linux |
 | Linux ELF, PIE (ET_DYN) | Yes | Yes | Fixture matrix on Linux |
 | Windows PE32+ executable | Yes | Yes | Fixture matrix under Wine on Linux and natively on Windows |
 | Windows DLL | No | No | Rejected: `DllMain` runs once per attach/detach, which would re-encrypt strings |
@@ -60,15 +61,43 @@ The `phantom-cli` tool itself builds and runs on Linux, macOS and Windows.
 
 ## Installation
 
-Requires a current stable Rust toolchain (CI builds with the latest stable).
+Prebuilt `phantom-cli` binaries for Linux (x86-64, arm64), macOS (Apple silicon, Intel) and Windows (x86-64) are attached to each [GitHub release](https://github.com/notzenco/phantom/releases), with a `SHA256SUMS` file. Whatever it runs on, the tool protects x86-64 Linux ELF and Windows PE executables.
+
+To build from source you need a current stable Rust toolchain (CI builds with the latest stable):
+
+The crate is `phantom-protect`; it installs the `phantom-cli` command:
 
 ```sh
+# Install phantom-cli into ~/.cargo/bin
+cargo install --locked phantom-protect
+
+# Or the latest source
+cargo install --locked --git https://github.com/notzenco/phantom phantom-protect
+
+# Or build a checkout
 git clone https://github.com/notzenco/phantom.git
 cd phantom
-cargo build --release
+cargo build --release --locked   # binary: target/release/phantom-cli
 ```
 
-The binary is at `target/release/phantom-cli`.
+## Quick start
+
+On x86-64 Linux with `gcc`, protect a program and check that its string is hidden on disk but still printed at run time:
+
+```sh
+cat > hello.c <<'EOF'
+#include <stdio.h>
+int main(void) { puts("the secret password is hunter2"); return 0; }
+EOF
+gcc -O2 -o hello hello.c
+
+strings hello | grep hunter2            # the secret password is hunter2
+phantom-cli protect -i hello -o hello_protected --profile strings
+strings hello_protected | grep hunter2  # no output
+./hello_protected                       # the secret password is hunter2
+```
+
+On Windows, the same steps work in an MSYS2 MinGW shell, which provides `gcc` and `strings` (use `-o hello.exe` and `hello_protected.exe`). macOS has no supported input format yet (see [Why not Mach-O yet](#why-not-mach-o-yet)), so protect ELF or PE files built elsewhere.
 
 ## Usage
 
@@ -207,7 +236,7 @@ phantom-cli
 
 ## How String Encryption Works
 
-1. **Scan**: Find printable strings referenced by RIP-relative instructions or by pointers stored in data (static ELF words, PIE `R_X86_64_RELATIVE` and packed `DT_RELR` relocations, PE base-relocated slots). Data the loader touches before the entry point is left alone: on ELF, relocated slots and `PT_GNU_RELRO` segments; on PE, the data directories, the import, export and TLS data they point to, and relocated slots. Strings referenced directly by code the loader runs before the entry point (PE TLS callbacks, ELF preinit routines and IFUNC resolvers) are also left alone, with a warning
+1. **Scan**: Find printable strings referenced by RIP-relative instructions, by absolute immediates in non-PIE ELF code (`mov edi, 0x402008`), or by pointers stored in data (static ELF words, PIE `R_X86_64_RELATIVE` and packed `DT_RELR` relocations, PE base-relocated slots). Data the loader touches before the entry point is left alone: on ELF, relocated slots and `PT_GNU_RELRO` segments; on PE, the data directories, the import, export and TLS data they point to, and relocated slots. Strings referenced directly by code the loader runs before the entry point (PE TLS callbacks, ELF preinit routines and IFUNC resolvers) are also left alone, with a warning
 2. **Encrypt**: XOR each string in the data section with a random key
 3. **Generate thunks**: Create position-independent x86-64 decryptor functions for each string
 4. **Carry fixups**: Store backend-patchable fixups for injected code so final addresses can be resolved after layout is known
@@ -242,7 +271,7 @@ String encryption raises the cost of casual static analysis: `strings`, grep, an
 - **Eager decryption.** `__phantom_init` decrypts every string before the original entry point runs, so a memory dump taken any time after start-up shows all plaintext.
 - **Keys ship with the binary.** Each string is XORed with a random per-string key stored next to its decryptor, so the original bytes can be recovered statically or by emulating the init routine.
 - **Writable read-only data.** Sections holding encrypted strings (`.rodata`, `.rdata`) stay writable for the life of the process, which weakens the usual hardening of constant data.
-- **Coverage is heuristic.** Only printable ASCII strings reached by a RIP-relative instruction or a pointer stored in data are found. UTF-16 strings (`L"..."`) and strings built at runtime are not, and on PE, functions without unwind info (some MSVC leaf functions) are not lifted.
+- **Coverage is heuristic.** Only printable ASCII strings reached by a RIP-relative instruction, an absolute immediate in non-PIE ELF code, or a pointer stored in data are found. UTF-16 strings (`L"..."`) and strings built at runtime are not, and on PE, functions without unwind info (some MSVC leaf functions) are not lifted.
 - **Stripped ELF binaries are barely covered.** ELF functions come from the `.symtab` symbol table. A stripped binary lifts no code, so only strings reached through pointers in data are encrypted; Phantom warns when the symbol table is missing.
 - **Some strings must stay plaintext.** Strings in `PT_GNU_RELRO` data, in loader-read PE structures, or used directly by pre-entry code (TLS callbacks, preinit routines, IFUNC resolvers) are not encrypted. Strings that pre-entry code reaches only through the functions it calls are not traced, and would be read while still encrypted.
 - **Signatures are lost.** Protected PE files have their Authenticode signature removed and must be re-signed.
@@ -272,10 +301,10 @@ Set `PHANTOM_REQUIRE_TARGETS=static,dynamic,pe` to fail instead of skipping a ta
 
 ```sh
 # Run all tests
-cargo test --workspace
+cargo test --workspace --locked
 
 # Run clippy
-cargo clippy --workspace -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
 
 # Build the fixture corpus for every target this host can execute
 ./tests/fixtures/build_fixtures.sh

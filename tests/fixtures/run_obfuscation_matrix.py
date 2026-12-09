@@ -29,7 +29,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--force-build", action="store_true", help="Force rebuilding fixture binaries")
     parser.add_argument(
         "--phantom-bin",
-        help="Path to a phantom-cli binary. Defaults to cargo run -q -p phantom-cli --",
+        help="Path to a phantom-cli binary. Defaults to cargo run -q -p phantom-protect --bin phantom-cli --",
     )
     parser.add_argument(
         "--json-out",
@@ -56,6 +56,8 @@ def phantom_command(args: argparse.Namespace, input_path: Path, output_path: Pat
         "run",
         "-q",
         "-p",
+        "phantom-protect",
+        "--bin",
         "phantom-cli",
         "--",
         "protect",

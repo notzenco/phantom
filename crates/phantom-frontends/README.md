@@ -1,5 +1,7 @@
 # phantom-frontends
 
+Published on crates.io as `phantom-protect-frontends`. Part of [Phantom](https://github.com/notzenco/phantom), a code protector for security research and education.
+
 Binary lifters that parse executable formats and produce Phantom IR (PhIR).
 
 ## Supported Formats
