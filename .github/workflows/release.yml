@@ -146,3 +146,37 @@ jobs:
             dist/*.zip
             dist/*.sha256
             dist/SHA256SUMS
+
+  crates-io:
+    needs: publish
+    runs-on: ubuntu-latest
+    # crates.io only trusts this workflow inside this environment, which only
+    # v* tags may deploy to.
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - name: Publish crates not yet on crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          crates=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.publish != []) | .name')
+          exclude=()
+          for crate in $crates; do
+            # A re-run after a partial publish skips what already went out.
+            if curl -sf -A "notzenco-release-workflow" "https://crates.io/api/v1/crates/$crate/$version" > /dev/null; then
+              echo "$crate $version is already on crates.io"
+              exclude+=(--exclude "$crate")
+            fi
+          done
+          if [ "${#exclude[@]}" -eq "$((2 * $(echo "$crates" | wc -w)))" ]; then
+            echo "every crate is already published"
+            exit 0
+          fi
+          cargo publish --workspace --locked "${exclude[@]}"
