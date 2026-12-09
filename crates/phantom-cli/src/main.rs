@@ -1,9 +1,10 @@
-use anyhow::Result;
+use std::process::ExitCode;
+
 use clap::Parser;
 use phantom_cli::{run_cli, Cli};
 use tracing_subscriber::EnvFilter;
 
-fn main() -> Result<()> {
+fn main() -> ExitCode {
     let cli = Cli::parse();
 
     // Warnings (such as strings deliberately left unencrypted) show by default.
@@ -20,5 +21,21 @@ fn main() -> Result<()> {
         .with_writer(std::io::stderr)
         .init();
 
-    run_cli(cli)
+    match run_cli(cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        // A reader such as `head` closing the pipe early has all it wanted.
+        Err(err) if is_broken_pipe(&err) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("Error: {err:?}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn is_broken_pipe(err: &anyhow::Error) -> bool {
+    err.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::BrokenPipe)
+    })
 }

@@ -1,4 +1,5 @@
 use anyhow::{anyhow, bail, Context, Result};
+use std::io::Write;
 use tracing::info;
 
 use phantom_backends::backend_for;
@@ -9,6 +10,7 @@ use crate::cli::ProtectArgs;
 
 /// Full pipeline: lift → transform → emit.
 pub fn run(args: &ProtectArgs) -> Result<()> {
+    let mut out = std::io::stdout().lock();
     let resolved_passes = crate::profiles::resolve_passes(
         args.profile.as_deref(),
         args.profile_file.as_deref(),
@@ -60,24 +62,29 @@ pub fn run(args: &ProtectArgs) -> Result<()> {
             .with_context(|| format!("Failed to make {} executable", args.output.display()))?;
     }
 
-    println!(
+    writeln!(
+        out,
         "Protected {} -> {}",
         args.input.display(),
         args.output.display()
-    );
-    println!("  functions lifted: {functions_lifted}");
+    )?;
+    writeln!(out, "  functions lifted: {functions_lifted}")?;
     if resolved_passes.is_empty() {
-        println!("  passes: none (roundtrip)");
+        writeln!(out, "  passes: none (roundtrip)")?;
     } else {
-        println!("  passes: {}", resolved_passes.join(", "));
-        println!("  data encrypted: {changed_bytes} bytes in {changed_sections} section(s)");
+        writeln!(out, "  passes: {}", resolved_passes.join(", "))?;
+        writeln!(
+            out,
+            "  data encrypted: {changed_bytes} bytes in {changed_sections} section(s)"
+        )?;
     }
     let growth = (binary.len() as f64 / data.len().max(1) as f64 - 1.0) * 100.0;
-    println!(
+    writeln!(
+        out,
         "  size: {} -> {} bytes ({growth:+.1}%)",
         data.len(),
         binary.len()
-    );
+    )?;
 
     Ok(())
 }
