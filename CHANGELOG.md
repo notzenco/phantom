@@ -28,6 +28,9 @@ Only protect software you own or are authorized to modify.
   the IR of one or all functions, as text or JSON.
 - Prebuilt binaries for Linux (x86-64, arm64; static musl), macOS (Apple
   silicon, Intel) and Windows (x86-64), with SHA-256 checksums.
+- Published on crates.io as `phantom-protect`: `cargo install --locked
+  phantom-protect` installs the `phantom-cli` command. The libraries use the
+  `phantom-protect-` prefix.
 
 ### Security
 
