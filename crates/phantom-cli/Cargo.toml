@@ -1,9 +1,20 @@
 [package]
-name = "phantom-cli"
+name = "phantom-protect"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "CLI interface for Phantom code protector"
+repository.workspace = true
+keywords = ["obfuscation", "elf", "pe", "binary", "security"]
+categories = ["command-line-utilities", "development-tools"]
+description = "Open-source code protector for security research and education: lifts x86-64 ELF and PE executables, applies protection passes, and emits a working binary"
+
+# The library keeps the name the binary and tests import.
+[lib]
+name = "phantom_cli"
+
+[[bin]]
+name = "phantom-cli"
+path = "src/main.rs"
 
 [dependencies]
 phantom-core.workspace = true

@@ -54,12 +54,12 @@ jobs:
       - name: Check the tag matches the crate version
         shell: bash
         run: |
-          version="$(cargo pkgid -p phantom-cli | sed 's/.*[@#]//')"
+          version="$(cargo pkgid -p phantom-protect | sed 's/.*[@#]//')"
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "tag $GITHUB_REF_NAME does not match phantom-cli version $version" >&2
+            echo "tag $GITHUB_REF_NAME does not match phantom-protect version $version" >&2
             exit 1
           fi
-      - run: cargo build --release --locked -p phantom-cli --target ${{ matrix.target }}
+      - run: cargo build --release --locked -p phantom-protect --target ${{ matrix.target }}
       - name: Package binary
         shell: pwsh
         run: |

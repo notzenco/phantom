@@ -245,26 +245,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
-name = "phantom-backends"
-version = "0.1.0"
-dependencies = [
- "iced-x86",
- "phantom-core",
- "phantom-disasm",
- "thiserror",
- "tracing",
-]
-
-[[package]]
-name = "phantom-cli"
+name = "phantom-protect"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
- "phantom-backends",
- "phantom-core",
- "phantom-frontends",
- "phantom-passes",
+ "phantom-protect-backends",
+ "phantom-protect-core",
+ "phantom-protect-frontends",
+ "phantom-protect-passes",
  "serde",
  "serde_json",
  "toml",
@@ -273,7 +262,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "phantom-core"
+name = "phantom-protect-backends"
+version = "0.1.0"
+dependencies = [
+ "iced-x86",
+ "phantom-protect-core",
+ "phantom-protect-disasm",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "phantom-protect-core"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -282,7 +282,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "phantom-disasm"
+name = "phantom-protect-disasm"
 version = "0.1.0"
 dependencies = [
  "iced-x86",
@@ -291,22 +291,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "phantom-frontends"
+name = "phantom-protect-frontends"
 version = "0.1.0"
 dependencies = [
  "goblin",
  "iced-x86",
- "phantom-core",
- "phantom-disasm",
+ "phantom-protect-core",
+ "phantom-protect-disasm",
  "thiserror",
  "tracing",
 ]
 
 [[package]]
-name = "phantom-passes"
+name = "phantom-protect-passes"
 version = "0.1.0"
 dependencies = [
- "phantom-core",
+ "phantom-protect-core",
  "rand",
  "tracing",
 ]

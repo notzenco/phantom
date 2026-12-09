@@ -1,5 +1,7 @@
 # phantom-disasm
 
+Published on crates.io as `phantom-protect-disasm`. Part of [Phantom](https://github.com/notzenco/phantom), a code protector for security research and education.
+
 Disassembly and encoding engine wrapping [iced-x86](https://crates.io/crates/iced-x86) for Phantom.
 
 ## Overview

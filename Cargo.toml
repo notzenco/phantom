@@ -13,6 +13,7 @@ resolver = "2"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/notzenco/phantom"
 
 [workspace.dependencies]
 # IR and parsing
@@ -38,9 +39,10 @@ toml = "0.8"
 # Utilities
 rand = "0.8"
 
-# Internal crates
-phantom-core = { path = "crates/phantom-core" }
-phantom-disasm = { path = "crates/phantom-disasm" }
-phantom-frontends = { path = "crates/phantom-frontends" }
-phantom-backends = { path = "crates/phantom-backends" }
-phantom-passes = { path = "crates/phantom-passes" }
+# Internal crates. Keys keep the names the code imports; `package` is the
+# published crates.io name.
+phantom-core = { package = "phantom-protect-core", version = "0.1.0", path = "crates/phantom-core" }
+phantom-disasm = { package = "phantom-protect-disasm", version = "0.1.0", path = "crates/phantom-disasm" }
+phantom-frontends = { package = "phantom-protect-frontends", version = "0.1.0", path = "crates/phantom-frontends" }
+phantom-backends = { package = "phantom-protect-backends", version = "0.1.0", path = "crates/phantom-backends" }
+phantom-passes = { package = "phantom-protect-passes", version = "0.1.0", path = "crates/phantom-passes" }

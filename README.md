@@ -65,9 +65,14 @@ Prebuilt `phantom-cli` binaries for Linux (x86-64, arm64), macOS (Apple silicon,
 
 To build from source you need a current stable Rust toolchain (CI builds with the latest stable):
 
+The crate is `phantom-protect`; it installs the `phantom-cli` command:
+
 ```sh
 # Install phantom-cli into ~/.cargo/bin
-cargo install --locked --git https://github.com/notzenco/phantom phantom-cli
+cargo install --locked phantom-protect
+
+# Or the latest source
+cargo install --locked --git https://github.com/notzenco/phantom phantom-protect
 
 # Or build a checkout
 git clone https://github.com/notzenco/phantom.git

@@ -1,5 +1,7 @@
 # phantom-backends
 
+Published on crates.io as `phantom-protect-backends`. Part of [Phantom](https://github.com/notzenco/phantom), a code protector for security research and education.
+
 Binary emitters that produce protected executables from Phantom IR.
 
 ## Approach
