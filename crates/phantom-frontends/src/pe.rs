@@ -14,7 +14,7 @@ use phantom_disasm::IcedDisassembler;
 
 use crate::x86::{
     lift_function, string_refs_for_pointers, unmark_loader_owned_strings,
-    unmark_strings_used_before_entry,
+    unmark_strings_used_before_entry, DataScan,
 };
 use crate::{Frontend, FrontendError};
 
@@ -100,7 +100,12 @@ fn lift_pe(data: &[u8]) -> Result<Module, FrontendError> {
             (end_rva - rva) as u64,
             code,
             &disasm,
-            &module.data_sections,
+            // RIP-relative addressing covers x64 PE code; an absolute address
+            // would need a base relocation to survive ASLR.
+            DataScan {
+                sections: &module.data_sections,
+                absolute_immediates: false,
+            },
         ) {
             Ok(func) => module.functions.push(func),
             Err(e) => debug!(name, error = %e, "failed to lift function, skipping"),

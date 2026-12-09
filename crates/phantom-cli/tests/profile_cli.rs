@@ -12,27 +12,53 @@ use common::{repo_root, temp_path, BIN};
     ignore = "compiles and executes an x86-64 Linux PIE"
 )]
 fn protect_dynamic_pie_profile_hides_strings_and_runs() {
-    let source = temp_path("dynamic-pie").with_extension("c");
-    let input = temp_path("dynamic-pie");
-    let output = temp_path("dynamic-pie-protected");
+    protect_hello_world("dynamic-pie", &["-fPIE", "-pie"]);
+}
+
+// Position-dependent code loads string addresses as immediates
+// (`mov edi, 0x402008`) rather than RIP-relative `lea`.
+#[test]
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    ignore = "compiles and executes an x86-64 Linux non-PIE executable"
+)]
+fn protect_non_pie_profile_hides_strings_and_runs() {
+    protect_hello_world("dynamic-no-pie", &["-fno-pie", "-no-pie"]);
+}
+
+#[test]
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    ignore = "compiles and executes an x86-64 Linux static executable"
+)]
+fn protect_static_profile_hides_strings_and_runs() {
+    protect_hello_world("static", &["-static", "-fno-pie", "-no-pie"]);
+}
+
+/// Compile a one-line `puts` program with `flags`, protect it with the
+/// `strings` profile, and check the string is hidden and still printed.
+fn protect_hello_world(label: &str, flags: &[&str]) {
+    let source = temp_path(label).with_extension("c");
+    let input = temp_path(label);
+    let output = temp_path(&format!("{label}-protected"));
+    let message = format!("{label} hello");
 
     std::fs::write(
         &source,
-        "#include <stdio.h>\nint main(void) { puts(\"dyn hello\"); return 0; }\n",
+        format!("#include <stdio.h>\nint main(void) {{ puts(\"{message}\"); return 0; }}\n"),
     )
     .expect("write source");
 
     let compile = Command::new("cc")
+        .args(flags)
         .args([
-            "-fPIE",
-            "-pie",
             "-O2",
             "-o",
             input.to_str().expect("utf8 input path"),
             source.to_str().expect("utf8 source path"),
         ])
         .output()
-        .expect("compile dynamic pie fixture");
+        .expect("compile fixture");
     assert!(
         compile.status.success(),
         "compile failed: {}",
@@ -53,25 +79,27 @@ fn protect_dynamic_pie_profile_hides_strings_and_runs() {
         .expect("run phantom-cli protect");
     assert!(
         protect.status.success(),
-        "protect failed: {}",
+        "{label}: protect failed: {}",
         String::from_utf8_lossy(&protect.stderr)
     );
 
     let protected = std::fs::read(&output).expect("read protected binary");
     assert!(
-        !protected.windows(9).any(|window| window == b"dyn hello"),
-        "protected binary should not contain plaintext dynamic string"
+        !protected
+            .windows(message.len())
+            .any(|window| window == message.as_bytes()),
+        "{label}: protected binary should not contain the plaintext string"
     );
 
     let run = Command::new(&output)
         .output()
-        .expect("execute protected dynamic binary");
+        .expect("execute protected binary");
     assert!(
         run.status.success(),
-        "protected dynamic binary failed: {}",
+        "{label}: protected binary failed: {}",
         String::from_utf8_lossy(&run.stderr)
     );
-    assert_eq!(String::from_utf8_lossy(&run.stdout), "dyn hello\n");
+    assert_eq!(String::from_utf8_lossy(&run.stdout), format!("{message}\n"));
 
     let _ = std::fs::remove_file(source);
     let _ = std::fs::remove_file(input);

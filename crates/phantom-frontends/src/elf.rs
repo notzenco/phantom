@@ -23,7 +23,7 @@ use phantom_disasm::IcedDisassembler;
 
 use crate::x86::{
     lift_function, string_refs_for_pointers, unmark_loader_owned_strings,
-    unmark_strings_used_before_entry,
+    unmark_strings_used_before_entry, DataScan,
 };
 use crate::{Frontend, FrontendError};
 
@@ -463,7 +463,10 @@ fn lift_functions(
             func_size,
             code_bytes,
             &disasm,
-            data_sections,
+            DataScan {
+                sections: data_sections,
+                absolute_immediates: elf.header.e_type != ET_DYN,
+            },
         ) {
             Ok(func) => {
                 debug!(
