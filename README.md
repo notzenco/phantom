@@ -92,7 +92,7 @@ strings hello_protected | grep hunter2  # no output
 ./hello_protected                       # the secret password is hunter2
 ```
 
-On Windows, the same steps work with MinGW `gcc` (`-o hello.exe`). macOS has no supported input format yet (see [Why not Mach-O yet](#why-not-mach-o-yet)), so protect ELF or PE files built elsewhere.
+On Windows, the same steps work in an MSYS2 MinGW shell, which provides `gcc` and `strings` (use `-o hello.exe` and `hello_protected.exe`). macOS has no supported input format yet (see [Why not Mach-O yet](#why-not-mach-o-yet)), so protect ELF or PE files built elsewhere.
 
 ## Usage
 
