@@ -12,7 +12,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -38,10 +38,10 @@ jobs:
     env:
       PHANTOM_REQUIRE_TARGETS: ${{ matrix.targets }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install MinGW and Wine
@@ -54,7 +54,7 @@ jobs:
       - name: Obfuscation matrix report
         if: always() && matrix.targets != ''
         run: python tests/fixtures/run_obfuscation_matrix.py --mode all --json-out matrix-report.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && matrix.targets != ''
         with:
           name: obfuscation-matrix-${{ runner.os }}
